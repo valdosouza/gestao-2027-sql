@@ -625,6 +625,10 @@ CREATE TABLE IF NOT EXISTS `tb_institution_has_measure` (
 -- institution (PK composta; id MAX+1 por institution na aplicação).
 -- kind: 'P' = produto, 'S' = serviço. KEY updated_at = sync incremental.
 -- Substitui a tb_category legada do baseline (migration 009 realinha).
+-- Categorias PADRÃO "Produtos" (P) e "Serviços" (S) = DADO da migration 072 do
+-- setes-api (roda em todo schema e no onboarding; só estabelecimento SEM
+-- sincronizador ativo — cadastro de produtos, Q-PR38'/Q-PR49). O canônico não
+-- carrega dado.
 CREATE TABLE IF NOT EXISTS `tb_category` (
   `id`                INT NOT NULL,
   `tb_institution_id` INT NOT NULL,
@@ -1258,6 +1262,65 @@ CREATE TABLE IF NOT EXISTS `tb_service_ibscbs` (
   CONSTRAINT `fk_service_ibscbs_classification` FOREIGN KEY (`classification_code`) REFERENCES `setes_central`.`tb_tax_ibscbs_classification` (`code`),
   CONSTRAINT `fk_service_ibscbs_place` FOREIGN KEY (`place_indicator_code`) REFERENCES `setes_central`.`tb_ibscbs_place_indicator` (`code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- UNIDADE DE VENDA da mercadoria (cadastro de produtos, onda 1 — migration 071 do setes-api;
+-- Infra-IA/prompts/prompt_modulo_products.md §12/§16.2, D-PR15/D-PR16/D-PR19/D-PR31): NÍVEL da
+-- mercadoria = unidade × FATOR em unidades-base × GTIN; nível 1 = base (fator 1). tb_merchandise
+-- vive só no baseline (dump do legado) — aqui entram a tabela nova e as 2 designações aditivas.
+-- Escopo (PADROES_BANCO §12): tabela do GRUPO.
+CREATE TABLE IF NOT EXISTS `tb_merchandise_trade_unit` (
+  `tb_institution_id` INT NOT NULL,
+  `tb_merchandise_id` INT NOT NULL,
+  `level`             INT NOT NULL COMMENT '1 = unidade-base (fator 1); demais = níveis comerciais (caixa, fardo...)',
+  `tb_measure_id`     INT NOT NULL COMMENT 'Unidade (setes_central.tb_measure) — a abreviação vai no uCom/uTrib',
+  `tb_package_id`     INT DEFAULT NULL COMMENT 'Embalagem descritiva (D-PR18) — NULL = sem; nunca a sentinela',
+  `factor`            DECIMAL(14,6) NOT NULL COMMENT 'Quantas unidades-base o nível contém (> 0)',
+  `gtin`              VARCHAR(14) DEFAULT NULL COMMENT 'GTIN GS1 do nível (cEAN); NULL = sem GTIN (o literal SEM GTIN nunca é gravado)',
+  `created_at`        DATETIME DEFAULT NULL,
+  `updated_at`        DATETIME DEFAULT NULL,
+  `deleted`           CHAR(1) NOT NULL DEFAULT 'N',
+  `live_gtin`         VARCHAR(14) AS (IF(`deleted` = 'N', LPAD(`gtin`, 14, '0'), NULL)) PERSISTENT
+                      COMMENT 'GTIN das linhas vivas na forma de 14 dígitos da GS1 — sustenta o UNIQUE do catálogo (D-PR19, A-PR3)',
+  `live_marker`       TINYINT AS (IF(`deleted` = 'N', 1, NULL)) PERSISTENT
+                      COMMENT '1 nas linhas vivas, NULL nas excluídas — sustenta o UNIQUE (unidade, fator) (D-PR31)',
+  PRIMARY KEY (`tb_institution_id`, `tb_merchandise_id`, `level`),
+  UNIQUE KEY `uq_mtu_live_gtin` (`tb_institution_id`, `live_gtin`),
+  UNIQUE KEY `uq_mtu_live_unit_factor` (`tb_institution_id`, `tb_merchandise_id`, `tb_measure_id`, `factor`, `live_marker`),
+  KEY `idx_mtu_merchandise` (`tb_merchandise_id`, `tb_institution_id`),
+  KEY `idx_mtu_measure` (`tb_measure_id`),
+  KEY `idx_mtu_package` (`tb_package_id`),
+  CONSTRAINT `fk_mtu_merchandise` FOREIGN KEY (`tb_merchandise_id`, `tb_institution_id`)
+    REFERENCES `tb_merchandise` (`id`, `tb_institution_id`) ON DELETE NO ACTION ON UPDATE NO ACTION,
+  CONSTRAINT `fk_mtu_measure` FOREIGN KEY (`tb_measure_id`)
+    REFERENCES `setes_central`.`tb_measure` (`id`) ON DELETE NO ACTION ON UPDATE NO ACTION,
+  CONSTRAINT `fk_mtu_package` FOREIGN KEY (`tb_package_id`)
+    REFERENCES `setes_central`.`tb_package` (`id`) ON DELETE NO ACTION ON UPDATE NO ACTION,
+  CONSTRAINT `ck_mtu_level` CHECK (`level` >= 1),
+  CONSTRAINT `ck_mtu_factor` CHECK (`factor` > 0),
+  CONSTRAINT `ck_mtu_base_factor` CHECK (`level` <> 1 OR `factor` = 1),
+  CONSTRAINT `ck_mtu_gtin_form` CHECK (`gtin` IS NULL OR `gtin` REGEXP '^([0-9]{8}|[0-9]{12}|[0-9]{13}|[0-9]{14})$'),
+  CONSTRAINT `ck_mtu_deleted` CHECK (`deleted` IN ('N', 'S'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Unidade de venda da mercadoria: nível × unidade × fator × GTIN (D-PR15)';
+
+-- Designações da mercadoria (D-PR16): aditivas, NULL = o padrão (tributável = a própria unidade vendida;
+-- vendido por omissão = a base). FK composta para o nível do MESMO produto — a designação só aponta nível
+-- que existe; NULL não é conferido (MATCH SIMPLE).
+ALTER TABLE `tb_merchandise`
+  ADD COLUMN IF NOT EXISTS `taxable_trade_level` INT DEFAULT NULL
+    COMMENT 'Nível tributável (uTrib/cEANTrib — D-PR16); NULL = a própria unidade vendida',
+  ADD COLUMN IF NOT EXISTS `default_sale_trade_level` INT DEFAULT NULL
+    COMMENT 'Nível vendido quando o item não diz (D-PR16); NULL = a unidade-base';
+
+ALTER TABLE `tb_merchandise`
+  ADD CONSTRAINT `fk_merchandise_taxable_level` FOREIGN KEY IF NOT EXISTS
+    (`tb_institution_id`, `id`, `taxable_trade_level`)
+    REFERENCES `tb_merchandise_trade_unit` (`tb_institution_id`, `tb_merchandise_id`, `level`)
+    ON DELETE NO ACTION ON UPDATE NO ACTION,
+  ADD CONSTRAINT `fk_merchandise_sale_level` FOREIGN KEY IF NOT EXISTS
+    (`tb_institution_id`, `id`, `default_sale_trade_level`)
+    REFERENCES `tb_merchandise_trade_unit` (`tb_institution_id`, `tb_merchandise_id`, `level`)
+    ON DELETE NO ACTION ON UPDATE NO ACTION;
 
 -- Regra de tributação de SERVIÇO POR ITEM da ordem — irmã da
 -- tb_order_item_tax_rule (D14 do prompt_regra_tributacao_servico.md:
