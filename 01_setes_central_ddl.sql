@@ -261,16 +261,27 @@ CREATE TABLE IF NOT EXISTS `tb_social_media` (
 -- Licenças controladas por `active` (decisão 9)
 -- ---------------------------------------------------------------------
 
+-- `source_kind` = ORIGEM DOS CADASTROS (cadastro de produtos, Rodada 7 — D-PR47/D-PR48/D-PR49, 2026-10-20; migration 072 do
+-- setes-api; frente do terminal D-TM10: o fato na linha da FUNDADORA é o fato do GRUPO): o TIPO DA FONTE EXTERNA que alimenta o
+-- estabelecimento — W nenhuma (nativo web; catálogo de base da web) · L servidor desktop do legado em transição (catálogo do
+-- legado; a web só consulta, salvo o enquadramento fiscal — D-PR45) · P PDVs (catálogo da web; os PDVs o recebem). Declarado pelo
+-- Super no cadastro (NOT NULL sem DEFAULT — fato declarado, nunca presumido), MONOTÔNICO: só muda pelo ato "encerrar a transição"
+-- (L → W ou L → P, uma vez), que grava `transition_ended_at` (write-once). CHECK binário (PADROES §11 regra 11); "L com data"
+-- não existe por construção. A chave do sincronizador (tb_sync_api_key) é só AUTENTICAÇÃO — nunca decide dono.
 CREATE TABLE IF NOT EXISTS `tb_institution` (
-  `id`          int(11) NOT NULL,
-  `schema_name` varchar(100) NOT NULL,
-  `active`      char(1) DEFAULT NULL,
-  `created_at`  datetime DEFAULT NULL,
-  `updated_at`  datetime DEFAULT NULL,
-  `deleted`     char(1) NOT NULL DEFAULT 'N',
+  `id`                  int(11) NOT NULL,
+  `schema_name`         varchar(100) NOT NULL,
+  `source_kind`         char(1) NOT NULL COMMENT 'Origem dos cadastros (D-PR47): W nativo web · L transição do desktop legado (catálogo do legado, web só consulta) · P PDV (catálogo da web); muda só pelo ato encerrar a transição (L → W/P)',
+  `transition_ended_at` datetime DEFAULT NULL COMMENT 'Instante do ato encerrar a transição do legado (D-PR48) — write-once; NULL = nunca foi L ou ainda é',
+  `active`              char(1) DEFAULT NULL,
+  `created_at`          datetime DEFAULT NULL,
+  `updated_at`          datetime DEFAULT NULL,
+  `deleted`             char(1) NOT NULL DEFAULT 'N',
   PRIMARY KEY (`id`),
   UNIQUE KEY `schema_name` (`schema_name`),
-  CONSTRAINT `fk_institution_to_entity` FOREIGN KEY (`id`) REFERENCES `tb_entity` (`id`)
+  CONSTRAINT `fk_institution_to_entity` FOREIGN KEY (`id`) REFERENCES `tb_entity` (`id`),
+  CONSTRAINT `ck_institution_source_kind` CHECK (`source_kind` COLLATE utf8mb4_bin IN ('W', 'L', 'P')),
+  CONSTRAINT `ck_institution_transition_ended` CHECK (`transition_ended_at` IS NULL OR `source_kind` COLLATE utf8mb4_bin <> 'L')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- `kind` = perfil do usuário NAQUELA institution (decisão 10).

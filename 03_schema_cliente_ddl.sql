@@ -625,10 +625,11 @@ CREATE TABLE IF NOT EXISTS `tb_institution_has_measure` (
 -- institution (PK composta; id MAX+1 por institution na aplicação).
 -- kind: 'P' = produto, 'S' = serviço. KEY updated_at = sync incremental.
 -- Substitui a tb_category legada do baseline (migration 009 realinha).
--- Categorias PADRÃO "Produtos" (P) e "Serviços" (S) = DADO da migration 072 do
--- setes-api (roda em todo schema e no onboarding; só estabelecimento SEM
--- sincronizador ativo — cadastro de produtos, Q-PR38'/Q-PR49). O canônico não
--- carrega dado.
+-- Categorias PADRÃO "Produtos" (P) e "Serviços" (S) = DADO da migration 073 do
+-- setes-api (roda em todo schema e no onboarding; só estabelecimento cujo
+-- catálogo é da WEB — tb_institution.source_kind W ou P, D-PR47; o L recebe as
+-- suas no ato "encerrar a transição", D-PR48 — cadastro de produtos,
+-- Q-PR38'/Q-PR49, Rodada 7). O canônico não carrega dado.
 CREATE TABLE IF NOT EXISTS `tb_category` (
   `id`                INT NOT NULL,
   `tb_institution_id` INT NOT NULL,
