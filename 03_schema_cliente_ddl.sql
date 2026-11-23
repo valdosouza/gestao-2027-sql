@@ -1783,3 +1783,19 @@ SELECT a.`tb_institution_id`,
        a.`assessment`
   FROM `tb_establishment_ibscbs_assessment` a
  WHERE a.`deleted` = 'N';
+
+-- =====================================================================
+-- REGISTRO DO CÁLCULO do faturamento por item (espelho da migration 082 do setes-api — D-NE248, setes-api:NFE.E1.P1.T3).
+-- O faturamento registra tudo o que o motor de impostos calcula: o ICMS da operação e o diferimento (vICMSOp, pDif, vICMSDif),
+-- o VALOR do IPI e o ISS retido. Todas NULL por padrão: NULL = "o motor não calculou" (nunca lido como zero).
+-- =====================================================================
+ALTER TABLE `tb_order_item_icms`
+  ADD COLUMN IF NOT EXISTS `operation_value` DECIMAL(15,6) DEFAULT NULL AFTER `approximate_tax`,
+  ADD COLUMN IF NOT EXISTS `deferred_aliq` DECIMAL(10,2) DEFAULT NULL AFTER `operation_value`,
+  ADD COLUMN IF NOT EXISTS `deferred_value` DECIMAL(15,6) DEFAULT NULL AFTER `deferred_aliq`;
+
+ALTER TABLE `tb_order_item_ipi`
+  ADD COLUMN IF NOT EXISTS `tag_value` DECIMAL(15,2) DEFAULT NULL AFTER `aliq_value`;
+
+ALTER TABLE `tb_order_item_issqn`
+  ADD COLUMN IF NOT EXISTS `withheld_value` DECIMAL(10,2) DEFAULT NULL AFTER `tag_value`;
