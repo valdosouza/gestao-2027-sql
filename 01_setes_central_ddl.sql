@@ -346,16 +346,37 @@ CREATE TABLE IF NOT EXISTS `tb_social_media` (
 -- Licenças controladas por `active` (decisão 9)
 -- ---------------------------------------------------------------------
 
+-- `source_kind` = ORIGEM DOS CADASTROS (cadastro de produtos — D-PR47, D-OI10; migrations 072, 079 e 081 do setes-api; frente do
+-- terminal D-TM10: o fato na linha da FUNDADORA é o fato do GRUPO): quem é DONO do catálogo do estabelecimento — W a web · D o ERP
+-- Desktop (o servidor do ERP Desktop envia os cadastros pelo sincronizador). Declarado pelo Super no cadastro (NOT NULL sem DEFAULT —
+-- fato declarado, nunca presumido). MONOTÔNICO: só muda pela TROCA D → W no cadastro (D-PR73/D-PR76), uma vez, com a chave do
+-- sincronizador bloqueada há mais de 5 min (D-PR78); a troca grava `transition_ended_at` e o autor (`transition_ended_by`), sem
+-- motivo (D-PR75 — `transition_end_reason` fica NULL; a coluna é do ato antigo, 079). CHECKs binários (PADROES §11 regra 11): "D com
+-- data" não existe; data e autor nascem juntos. Sem guarda de escrita: com origem D a web também grava (D-PR77) — o app orienta.
+-- A chave do sincronizador (tb_sync_api_key) é só AUTENTICAÇÃO — nunca decide dono.
 CREATE TABLE IF NOT EXISTS `tb_institution` (
-  `id`          int(11) NOT NULL,
-  `schema_name` varchar(100) NOT NULL,
-  `active`      char(1) DEFAULT NULL,
-  `created_at`  datetime DEFAULT NULL,
-  `updated_at`  datetime DEFAULT NULL,
-  `deleted`     char(1) NOT NULL DEFAULT 'N',
+  `id`                    int(11) NOT NULL,
+  `schema_name`           varchar(100) NOT NULL,
+  `source_kind`           char(1) NOT NULL COMMENT 'Origem dos cadastros (D-PR47/D-OI10): W a web é dona do catálogo · D o ERP Desktop é dono; muda só pela troca D → W no cadastro, com a chave do sincronizador bloqueada (D-PR73)',
+  `transition_ended_at`   datetime DEFAULT NULL COMMENT 'Instante da troca D → W da origem dos cadastros (D-PR73) — write-once; NULL = nunca foi D ou ainda é',
+  `transition_ended_by`   int(11) DEFAULT NULL COMMENT 'Autor do ato encerrar a transição (D-PR53/D-PR57): tb_user.id — write-once, nasce com transition_ended_at',
+  `transition_end_reason` varchar(255) DEFAULT NULL COMMENT 'Motivo do ato encerrar a transição (D-PR53) — write-once, nasce com transition_ended_at',
+  `active`                char(1) DEFAULT NULL,
+  `created_at`            datetime DEFAULT NULL,
+  `updated_at`            datetime DEFAULT NULL,
+  `deleted`               char(1) NOT NULL DEFAULT 'N',
   PRIMARY KEY (`id`),
   UNIQUE KEY `schema_name` (`schema_name`),
-  CONSTRAINT `fk_institution_to_entity` FOREIGN KEY (`id`) REFERENCES `tb_entity` (`id`)
+  KEY `fk_institution_transition_ended_by` (`transition_ended_by`),
+  CONSTRAINT `fk_institution_to_entity` FOREIGN KEY (`id`) REFERENCES `tb_entity` (`id`),
+  CONSTRAINT `fk_institution_transition_ended_by` FOREIGN KEY (`transition_ended_by`) REFERENCES `tb_user` (`id`)
+    ON DELETE NO ACTION ON UPDATE NO ACTION,
+  CONSTRAINT `ck_institution_transition_reason` CHECK (`transition_end_reason` IS NULL OR CHAR_LENGTH(TRIM(`transition_end_reason`)) > 0),
+  CONSTRAINT `ck_institution_source_kind` CHECK (`source_kind` COLLATE utf8mb4_bin IN ('W', 'D')),
+  CONSTRAINT `ck_institution_transition_ended` CHECK (`transition_ended_at` IS NULL OR `source_kind` COLLATE utf8mb4_bin <> 'D'),
+  CONSTRAINT `ck_institution_transition_author` CHECK (
+    (`transition_ended_at` IS NULL AND `transition_ended_by` IS NULL AND `transition_end_reason` IS NULL)
+    OR (`transition_ended_at` IS NOT NULL AND `transition_ended_by` IS NOT NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- `kind` = perfil do usuário NAQUELA institution (decisão 10).

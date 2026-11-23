@@ -52,8 +52,10 @@ INSERT INTO `tb_user` (`id`,`password`,`active`,`activation_key`,`created_at`,`u
 VALUES (1,'827CCB0EEA8A706C4C34A16891F84E7B','S',NULL,NOW(),'2022-04-26 14:10:14');
 
 -- Setes como institution 1 (decisão 12: setes_setes)
-INSERT INTO `tb_institution` (`id`,`schema_name`,`active`,`created_at`,`updated_at`)
-VALUES (1,'setes_setes','S',NOW(),NOW());
+-- `source_kind` = 'D' (D-PR47/D-OI10): o ERP Desktop é o dono do catálogo da Setes (envia os cadastros pelo sincronizador) — o mesmo
+-- que as migrations 072 + 081 gravam para quem tinha chave do sincronizador viva. A coluna é NOT NULL sem DEFAULT (fato declarado).
+INSERT INTO `tb_institution` (`id`,`schema_name`,`source_kind`,`active`,`created_at`,`updated_at`)
+VALUES (1,'setes_setes','D','S',NOW(),NOW());
 
 -- Perfil 'super' — só reconhecido na institution 1 (decisões 8 e 14)
 INSERT INTO `tb_institution_has_user` (`tb_institution_id`,`tb_user_id`,`kind`,`active`,`created_at`,`updated_at`)
