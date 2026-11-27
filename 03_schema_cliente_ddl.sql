@@ -1906,3 +1906,39 @@ CREATE TABLE IF NOT EXISTS `tb_order_item_ibscbs_simples` (
   CONSTRAINT `ck_order_item_ibscbs_simples_activity` CHECK (`activity_code` COLLATE utf8mb4_bin IN ('01', '02', '03', '04')),
   CONSTRAINT `ck_order_item_ibscbs_simples_competence` CHECK (`competence` REGEXP '^[0-9]{4}-(0[1-9]|1[0-2])$')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- IBS.E9.P4 (migration 085) — IBS/CBS do regime regular: o que o motor calculou, por tributo, e a base do item.
+-- 1. O que o motor calculou para UM tributo do item — gravado pelo faturamento (única escrita: `persistItemTaxes`).
+CREATE TABLE IF NOT EXISTS `tb_order_item_ibscbs_tax` (
+  `tb_order_id`       INT(11) NOT NULL,
+  `tb_order_item_id`  INT(11) NOT NULL,
+  `tb_institution_id` INT(11) NOT NULL,
+  `terminal`          INT(11) NOT NULL DEFAULT 0,
+  `tax`               CHAR(1) NOT NULL COMMENT 'U = IBS da UF · M = IBS do município · C = CBS',
+  `nominal_rate`      DECIMAL(7,4) NOT NULL COMMENT 'pIBSUF / pIBSMun / pCBS: alíquota nominal vigente na emissão (0 a 100, até 4 casas)',
+  `reduction_rate`    DECIMAL(7,4) DEFAULT NULL COMMENT 'pRedAliq: redução do cClassTrib (NULL = sem o grupo gRed)',
+  `effective_rate`    DECIMAL(7,4) NOT NULL COMMENT 'pAliqEfet: alíquota efetiva (igual à nominal sem redução)',
+  `tax_value`         DECIMAL(15,2) NOT NULL COMMENT 'vIBSUF / vIBSMun / vCBS',
+  `created_at`        DATETIME DEFAULT NULL,
+  `updated_at`        DATETIME DEFAULT NULL,
+  `deleted`           CHAR(1) NOT NULL DEFAULT 'N',
+  PRIMARY KEY (`tb_order_id`, `tb_order_item_id`, `tb_institution_id`, `terminal`, `tax`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE `tb_order_item_ibscbs_tax`
+  ADD CONSTRAINT IF NOT EXISTS `ck_order_item_ibscbs_tax_tax`
+    CHECK (`tax` COLLATE utf8mb4_bin IN ('U', 'M', 'C'));
+
+ALTER TABLE `tb_order_item_ibscbs_tax`
+  ADD CONSTRAINT IF NOT EXISTS `ck_order_item_ibscbs_tax_range`
+    CHECK (`nominal_rate` BETWEEN 0 AND 100 AND `effective_rate` BETWEEN 0 AND 100
+           AND (`reduction_rate` IS NULL OR `reduction_rate` BETWEEN 0 AND 100));
+
+ALTER TABLE `tb_order_item_ibscbs_tax`
+  ADD CONSTRAINT IF NOT EXISTS `ck_order_item_ibscbs_tax_effective`
+    CHECK (`effective_rate` <= `nominal_rate`);
+
+-- 2. A base de cálculo do item (vBC) — NULL = o item não foi calculado (as linhas da 083 continuam válidas).
+ALTER TABLE `tb_order_item_ibscbs`
+  ADD COLUMN IF NOT EXISTS `base_value` DECIMAL(15,2) DEFAULT NULL
+    COMMENT 'vBC do item no regime regular, um por item (NULL = não calculado)' AFTER `classification_code`;

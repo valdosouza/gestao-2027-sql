@@ -922,6 +922,8 @@ CREATE TABLE IF NOT EXISTS `tb_tax_ibscbs_classification_validity` (
   `name`                       VARCHAR(255) NOT NULL COMMENT 'Nome cClassTrib',
   `description`                VARCHAR(2000) NOT NULL COMMENT 'Descricao cClassTrib (max oficial 1.155)',
   `requires_regular_taxation`  CHAR(1) NOT NULL COMMENT 'ind_gTribRegular — classificacao que exige gTribRegular (o builder nao emite: 422 antes de faturar)',
+  `ibs_reduction_rate`         DECIMAL(7,4) DEFAULT NULL COMMENT 'pRedIBS da IT (0 a 100): reducao da aliquota do IBS (UF e municipio), NULL = ainda nao carregado (script 81)',
+  `cbs_reduction_rate`         DECIMAL(7,4) DEFAULT NULL COMMENT 'pRedCBS da IT (0 a 100): reducao da aliquota da CBS, NULL = ainda nao carregado (script 81)',
   `source_version`             VARCHAR(30) NOT NULL COMMENT 'ex.: IT 2025.002 v1.70',
   `source_updated_at`          DATE NOT NULL COMMENT 'DataAtualizacao da linha oficial',
   `absent_since_version`       VARCHAR(30) DEFAULT NULL COMMENT 'versao da fonte (IT) em que a linha deixou de vir — NULL = presente (D-IB36, script 63)',
@@ -931,7 +933,27 @@ CREATE TABLE IF NOT EXISTS `tb_tax_ibscbs_classification_validity` (
   PRIMARY KEY (`code`, `valid_from`),
   CONSTRAINT `fk_ibscbs_validity_classification` FOREIGN KEY (`code`) REFERENCES `tb_tax_ibscbs_classification` (`code`),
   CONSTRAINT `ck_ibscbs_validity_period` CHECK (`valid_until` IS NULL OR `valid_until` >= `valid_from`),
-  CONSTRAINT `ck_ibscbs_validity_regular` CHECK (`requires_regular_taxation` IN ('S','N'))
+  CONSTRAINT `ck_ibscbs_validity_regular` CHECK (`requires_regular_taxation` IN ('S','N')),
+  CONSTRAINT `ck_ibscbs_validity_reduction` CHECK ((`ibs_reduction_rate` IS NULL OR `ibs_reduction_rate` BETWEEN 0 AND 100)
+    AND (`cbs_reduction_rate` IS NULL OR `cbs_reduction_rate` BETWEEN 0 AND 100))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- A3b. ALIQUOTAS nominais do IBS (UF e municipio) e da CBS por vigencia (IBS.E9.P4, script 81): da lei, nacional.
+--      PK (tax, valid_from). A CBS de 2027 em diante nao tem linha ate a legislacao fixar (RF-CAL-02).
+CREATE TABLE IF NOT EXISTS `tb_tax_ibscbs_rate` (
+  `tax`         CHAR(1) NOT NULL COMMENT 'U = IBS da UF · M = IBS do municipio · C = CBS',
+  `valid_from`  DATE NOT NULL,
+  `valid_until` DATE DEFAULT NULL COMMENT 'NULL = em aberto',
+  `rate`        DECIMAL(7,4) NOT NULL COMMENT 'Aliquota nominal em percentual (0 a 100, ate 4 casas)',
+  `legal_basis` VARCHAR(255) DEFAULT NULL,
+  `tb_user_id`  INT DEFAULT NULL COMMENT 'Quem cadastrou a mao (NULL = semeado pela norma)',
+  `created_at`  DATETIME DEFAULT NULL,
+  `updated_at`  DATETIME DEFAULT NULL,
+  `deleted`     CHAR(1) NOT NULL DEFAULT 'N',
+  PRIMARY KEY (`tax`, `valid_from`),
+  CONSTRAINT `ck_ibscbs_rate_tax` CHECK (`tax` COLLATE utf8mb4_bin IN ('U', 'M', 'C')),
+  CONSTRAINT `ck_ibscbs_rate_range` CHECK (`rate` BETWEEN 0 AND 100),
+  CONSTRAINT `ck_ibscbs_rate_period` CHECK (`valid_until` IS NULL OR `valid_until` >= `valid_from`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- A4. APLICABILIDADE por modelo de documento (presenca = aceita no documento; indNFSe/indNFe/indNFCe).
