@@ -87,7 +87,7 @@ SELECT i.`id`, p.`id`, 'S', NOW(), NOW(), 'N'
 -- no que o DTO exige: description, tb_category_id, tb_brand_id (D-PR5),
 -- tb_measure_id (unidade-base — D-PR1). NCM fica 'N' (o faturamento barra
 -- sem ele — MISSING_NCM; o cliente pode apertar). FORA: id (MAX+1),
--- tb_institution_id (JWT), kind (P/M — domínio fechado do DTO), designações
+-- tb_institution_id (JWT), kind (P/M/C — domínio fechado do DTO e do CHECK ck_product_kind, migration 087), designações
 -- e níveis adicionais (sub-rota própria). Chave do payload em setes-api
 -- src/modules/merchandise/merchandise.dto.ts (MERCHANDISE_FIELD_PATHS).
 INSERT INTO `tb_interface_has_field`
