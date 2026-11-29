@@ -1402,6 +1402,9 @@ CREATE TABLE IF NOT EXISTS `tb_order_item_service_tax_rule` (
     REFERENCES `tb_order` (`id`,`tb_institution_id`,`terminal`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- GRUPO.E7.P2 (PM-30, espelho da migration 086 do setes-api): a regra de tributação e as 6 peças têm a institution na
+-- CHAVE — PK (`id`, `tb_institution_id`) e FK composta das peças para a regra; matriz e filial no mesmo schema com o mesmo
+-- `id` (TRB_CODIGO de cada Firebird) não se sobrescrevem.
 CREATE TABLE IF NOT EXISTS `tb_tax_rule` (
   `id`                 INT(11) NOT NULL,
   `tb_institution_id`  INT(11) NOT NULL,
@@ -1421,7 +1424,7 @@ CREATE TABLE IF NOT EXISTS `tb_tax_rule` (
   `created_at`         DATETIME DEFAULT NULL,
   `updated_at`         DATETIME DEFAULT NULL,
   `deleted`            CHAR(1) NOT NULL DEFAULT 'N',
-  PRIMARY KEY (`id`),
+  PRIMARY KEY (`id`,`tb_institution_id`),
   KEY `idx_tax_rule_selector` (`tb_institution_id`,`origin`,`st`,`final_consumer`,`simples`,`purpose`),
   KEY `idx_tax_rule_ncm` (`ncm`),
   KEY `idx_tax_rule_cfop` (`tb_cfop_id`),
@@ -1431,6 +1434,7 @@ CREATE TABLE IF NOT EXISTS `tb_tax_rule` (
 
 CREATE TABLE IF NOT EXISTS `tb_tax_rule_icms` (
   `id`                          INT(11) NOT NULL,
+  `tb_institution_id`           INT(11) NOT NULL,
   `tb_tax_icms_nr_id`           CHAR(2) DEFAULT NULL,
   `tb_tax_icms_sn_id`           CHAR(3) DEFAULT NULL,
   `tb_deter_base_tax_icms_id`   CHAR(2) DEFAULT NULL,
@@ -1444,47 +1448,51 @@ CREATE TABLE IF NOT EXISTS `tb_tax_rule_icms` (
   `created_at`                  DATETIME DEFAULT NULL,
   `updated_at`                  DATETIME DEFAULT NULL,
   `deleted`                     CHAR(1) NOT NULL DEFAULT 'N',
-  PRIMARY KEY (`id`),
-  CONSTRAINT `fk_txr_icms_rule` FOREIGN KEY (`id`) REFERENCES `tb_tax_rule` (`id`),
+  PRIMARY KEY (`id`,`tb_institution_id`),
+  CONSTRAINT `fk_txr_icms_rule` FOREIGN KEY (`id`,`tb_institution_id`) REFERENCES `tb_tax_rule` (`id`,`tb_institution_id`),
   CONSTRAINT `fk_txr_icms_discharge` FOREIGN KEY (`tb_discharge_icms_id`) REFERENCES `setes_central`.`tb_discharge_icms` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `tb_tax_rule_icms_st` (
   `id`                             INT(11) NOT NULL,
+  `tb_institution_id`              INT(11) NOT NULL,
   `tb_deter_base_tax_icms_st_id`   CHAR(2) DEFAULT NULL,
   `propagate_base_reduction`       CHAR(1) NOT NULL DEFAULT 'N',
   `created_at`                     DATETIME DEFAULT NULL,
   `updated_at`                     DATETIME DEFAULT NULL,
   `deleted`                        CHAR(1) NOT NULL DEFAULT 'N',
-  PRIMARY KEY (`id`),
-  CONSTRAINT `fk_txr_st_rule` FOREIGN KEY (`id`) REFERENCES `tb_tax_rule` (`id`)
+  PRIMARY KEY (`id`,`tb_institution_id`),
+  CONSTRAINT `fk_txr_st_rule` FOREIGN KEY (`id`,`tb_institution_id`) REFERENCES `tb_tax_rule` (`id`,`tb_institution_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `tb_tax_rule_ipi` (
   `id`              INT(11) NOT NULL,
+  `tb_institution_id`  INT(11) NOT NULL,
   `tb_tax_ipi_id`   CHAR(2) NOT NULL,
   `aliq`            DECIMAL(10,2) DEFAULT NULL,
   `created_at`      DATETIME DEFAULT NULL,
   `updated_at`      DATETIME DEFAULT NULL,
   `deleted`         CHAR(1) NOT NULL DEFAULT 'N',
-  PRIMARY KEY (`id`),
-  CONSTRAINT `fk_txr_ipi_rule` FOREIGN KEY (`id`) REFERENCES `tb_tax_rule` (`id`)
+  PRIMARY KEY (`id`,`tb_institution_id`),
+  CONSTRAINT `fk_txr_ipi_rule` FOREIGN KEY (`id`,`tb_institution_id`) REFERENCES `tb_tax_rule` (`id`,`tb_institution_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `tb_tax_rule_pis_cofins` (
   `id`          INT(11) NOT NULL,
+  `tb_institution_id`  INT(11) NOT NULL,
   `kind`        CHAR(1) NOT NULL,
   `cst`         CHAR(2) NOT NULL,
   `aliq`        DECIMAL(10,2) DEFAULT NULL,
   `created_at`  DATETIME DEFAULT NULL,
   `updated_at`  DATETIME DEFAULT NULL,
   `deleted`     CHAR(1) NOT NULL DEFAULT 'N',
-  PRIMARY KEY (`id`,`kind`),
-  CONSTRAINT `fk_txr_piscofins_rule` FOREIGN KEY (`id`) REFERENCES `tb_tax_rule` (`id`)
+  PRIMARY KEY (`id`,`tb_institution_id`,`kind`),
+  CONSTRAINT `fk_txr_piscofins_rule` FOREIGN KEY (`id`,`tb_institution_id`) REFERENCES `tb_tax_rule` (`id`,`tb_institution_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `tb_tax_rule_ii` (
   `id`             INT(11) NOT NULL,
+  `tb_institution_id`  INT(11) NOT NULL,
   `ii_aliq`        DECIMAL(10,2) DEFAULT NULL,
   `irpj_aliq`      DECIMAL(10,2) DEFAULT NULL,
   `csll_aliq`      DECIMAL(10,2) DEFAULT NULL,
@@ -1493,8 +1501,8 @@ CREATE TABLE IF NOT EXISTS `tb_tax_rule_ii` (
   `created_at`     DATETIME DEFAULT NULL,
   `updated_at`     DATETIME DEFAULT NULL,
   `deleted`        CHAR(1) NOT NULL DEFAULT 'N',
-  PRIMARY KEY (`id`),
-  CONSTRAINT `fk_txr_ii_rule` FOREIGN KEY (`id`) REFERENCES `tb_tax_rule` (`id`)
+  PRIMARY KEY (`id`,`tb_institution_id`),
+  CONSTRAINT `fk_txr_ii_rule` FOREIGN KEY (`id`,`tb_institution_id`) REFERENCES `tb_tax_rule` (`id`,`tb_institution_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
 -- Parcelamento ELABORADO da ordem (decisões 25/31): presença = negociação
@@ -1808,13 +1816,14 @@ ALTER TABLE `tb_order_item_issqn`
 -- =====================================================================
 CREATE TABLE IF NOT EXISTS `tb_tax_rule_ibscbs` (
   `id`                   INT(11) NOT NULL COMMENT 'tb_tax_rule.id',
+  `tb_institution_id`    INT(11) NOT NULL,
   `classification_code`  CHAR(6) NOT NULL COMMENT 'cClassTrib presumido (CST derivado = prefixo)',
   `created_at`           DATETIME DEFAULT NULL,
   `updated_at`           DATETIME DEFAULT NULL,
   `deleted`              CHAR(1) NOT NULL DEFAULT 'N',
-  PRIMARY KEY (`id`),
+  PRIMARY KEY (`id`,`tb_institution_id`),
   KEY `idx_txr_ibscbs_classification` (`classification_code`),
-  CONSTRAINT `fk_txr_ibscbs_rule` FOREIGN KEY (`id`) REFERENCES `tb_tax_rule` (`id`),
+  CONSTRAINT `fk_txr_ibscbs_rule` FOREIGN KEY (`id`,`tb_institution_id`) REFERENCES `tb_tax_rule` (`id`,`tb_institution_id`),
   CONSTRAINT `fk_txr_ibscbs_classification` FOREIGN KEY (`classification_code`)
     REFERENCES `setes_central`.`tb_tax_ibscbs_classification` (`code`),
   CONSTRAINT `ck_txr_ibscbs_code` CHECK (`classification_code` REGEXP '^[0-9]{6}$')
