@@ -1261,6 +1261,15 @@ CREATE TABLE IF NOT EXISTS `tb_service_tax_rule` (
   CONSTRAINT `fk_service_tax_rule_national_code` FOREIGN KEY (`national_code`) REFERENCES `setes_central`.`tb_service_national_code` (`code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- TIPO do produto (`tb_product.kind`, migration 087 do setes-api — PROD.E11.P1; ERP-DESKTOP-SINCRONIZADOR#8 e D-PR80, 2026-11-29):
+-- domínio FECHADO P (acabado) · M (matéria-prima) · C (consumo) · S (serviço). Mercadoria = P, M e C (peça `@shared/product-kind`);
+-- serviço = S. O `CREATE TABLE` do `tb_product` é do baseline do setes-api (001; a coluna `kind` vem da 019), fora deste canônico.
+-- CHECK BINÁRIO (a tabela é utf8mb4_general_ci: sem o COLLATE um 'c' minúsculo passaria); o boot do setes-api confere o NOME em cada
+-- schema vivo (`assertProductKindChecks`).
+ALTER TABLE `tb_product`
+  ADD CONSTRAINT IF NOT EXISTS `ck_product_kind`
+    CHECK (`kind` COLLATE utf8mb4_bin IN ('P', 'M', 'C', 'S'));
+
 -- Especialização FISCAL do serviço (D3 — espelho da tb_merchandise, herança
 -- por PK compartilhada com tb_product kind='S'): o serviço aponta a REGRA
 -- (D1, FK literal). Natureza do produto continua sendo tb_product.kind.
