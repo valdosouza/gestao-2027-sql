@@ -573,7 +573,8 @@ CREATE TABLE IF NOT EXISTS `tb_invoice_cancel_waiver` (
   `updated_at`        DATETIME DEFAULT NULL,
   `deleted`           CHAR(1) NOT NULL DEFAULT 'N',
   PRIMARY KEY (`tb_institution_id`, `tb_invoice_id`, `terminal`, `access_key`),
-  CONSTRAINT `ck_invoice_cancel_waiver_access_key` CHECK (`access_key` REGEXP '^[0-9A-Z]{44}([0-9A-Z]{6})?$'),
+  CONSTRAINT `ck_invoice_cancel_waiver_access_key`                                 -- 089 (D-CJ4 + D-CJ36): tamanho e forma BINÁRIA
+    CHECK (CHAR_LENGTH(`access_key`) IN (44, 50) AND `access_key` COLLATE utf8mb4_bin REGEXP '^[0-9A-Z]{44}([0-9A-Z]{6})?$'),
   CONSTRAINT `fk_invoice_cancel_waiver_invoice` FOREIGN KEY (`tb_invoice_id`, `tb_institution_id`, `terminal`)
     REFERENCES `tb_invoice` (`id`, `tb_institution_id`, `terminal`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

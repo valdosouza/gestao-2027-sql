@@ -185,12 +185,14 @@ CREATE TABLE IF NOT EXISTS `tb_user_login_block_notice` (
 -- ---------------------------------------------------------------------
 
 -- PJ (preenchida quando a UI informar Pessoa Jurídica com CNPJ válido).
+-- CNPJ alfanumérico (D-CJ4/D-CJ30/D-CJ31, script 85 — setes-api:CNPJ.E4.P2): só a FORMA CANÔNICA (12 letras MAIÚSCULAS ou números +
+-- 2 dígitos), por CHECK BINÁRIO conferido no boot do setes-api pelo NOME; sem DEFAULT (o sentinela '0' saiu — empresa sem CNPJ = tb_no_doc).
 -- Fase 3 Rodada 4 (decisão 16, 2026-07-16): os campos FISCAIS (crt, crt_modal,
 -- ind_ie_destinatario, iss_*, send_xml_nfe_only) SAÍRAM daqui — tributação é
 -- POR RELAÇÃO COMERCIAL e vive em setes_<schema>.tb_entity_tax (fonte única).
 CREATE TABLE IF NOT EXISTS `tb_company` (
   `id`                  int(11) NOT NULL,
-  `cnpj`                char(14) NOT NULL DEFAULT '0',
+  `cnpj`                char(14) NOT NULL,
   `ie`                  varchar(45) DEFAULT NULL,
   `im`                  varchar(45) DEFAULT NULL,
   `iest`                varchar(45) DEFAULT NULL,
@@ -201,6 +203,7 @@ CREATE TABLE IF NOT EXISTS `tb_company` (
   `updated_by`          int(11) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `cnpj` (`cnpj`),
+  CONSTRAINT `ck_company_cnpj_form` CHECK (`cnpj` COLLATE utf8mb4_bin REGEXP '^[0-9A-Z]{12}[0-9]{2}$'),
   CONSTRAINT `fk_company_to_entity` FOREIGN KEY (`id`) REFERENCES `tb_entity` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
