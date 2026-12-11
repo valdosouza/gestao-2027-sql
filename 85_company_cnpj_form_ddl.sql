@@ -21,6 +21,9 @@
 -- com o usuário dono de sempre (setes-api `scripts/apply-seed.ts 85_company_cnpj_form_ddl.sql`). O ADD CONSTRAINT VALIDA as linhas que
 -- existem e reconstrói a tabela: a PRÉ-CONFERÊNCIA para ANTES, pelo nome da causa, com nada mudado — "Table '...SQL85_FALHOU_<causa>'
 -- doesn't exist" (molde dos scripts 64/72/75/76/77). Uma linha fora da forma é dado a corrigir pelo Valdo; o script não troca nada.
+-- O `apply-seed.ts` manda o arquivo inteiro numa chamada e NÃO mostra os SELECTs: parado pela causa `..._veja_o_relatorio`, o operador lê o
+-- relatório rodando à mão o SELECT (2) abaixo (ou a auditoria só-leitura do passo); no Windows a causa vem em minúsculas
+-- (lower_case_table_names=1).
 -- O DDL é UM ALTER só (tudo ou nada): DROP DEFAULT + DROP CONSTRAINT IF EXISTS + ADD CONSTRAINT — re-executável (o estado final é o mesmo)
 -- e troca um CHECK homônimo de outra forma (tentativa anterior) pelo certo (molde da migration 087 do setes-api). `USE` uma vez só: o resto
 -- não nomeia o schema (a prova em descartável troca só esta linha — setes-api `scripts/prove-cnpj-e4-p2-checks.ts`). Espelho no sql/01.
@@ -35,13 +38,8 @@ SET SESSION innodb_lock_wait_timeout = 10;
 
 USE `setes_central`;
 
--- (1) RELATÓRIO (para o operador ler): as linhas fora da forma, excluídas inclusive, comparadas em BINÁRIO
-SELECT `id`, `cnpj`, HEX(`cnpj`) AS `hex`, CHAR_LENGTH(`cnpj`) AS `posicoes`, `deleted`
-  FROM `tb_company`
- WHERE NOT (`cnpj` COLLATE utf8mb4_bin REGEXP '^[0-9A-Z]{12}[0-9]{2}$');
-
--- (2) PRÉ-CONFERÊNCIA — antes do ALTER
--- (2a) a coluna é a de sempre: char(14), utf8mb4_general_ci, NOT NULL
+-- (1) PRÉ-CONFERÊNCIA da coluna, ANTES de tudo (o relatório e a contagem a comparam em BINÁRIO: noutro conjunto de caracteres parariam por
+--     erro genérico, não pela causa): char(14), utf8mb4_general_ci, NOT NULL
 SET @sql85_col := (
   SELECT COUNT(*) FROM information_schema.COLUMNS c
    WHERE c.`TABLE_SCHEMA` = DATABASE() AND c.`TABLE_NAME` = 'tb_company' AND c.`COLUMN_NAME` = 'cnpj'
@@ -52,7 +50,12 @@ PREPARE sql85_check FROM @sql85_check;
 EXECUTE sql85_check;
 DEALLOCATE PREPARE sql85_check;
 
--- (2b) nenhuma linha fora da forma (o '0' e o vazio inclusive — D-CJ31), em TODAS as linhas
+-- (2) RELATÓRIO (para o operador ler): as linhas fora da forma, excluídas inclusive, comparadas em BINÁRIO
+SELECT `id`, `cnpj`, HEX(`cnpj`) AS `hex`, CHAR_LENGTH(`cnpj`) AS `posicoes`, `deleted`
+  FROM `tb_company`
+ WHERE NOT (`cnpj` COLLATE utf8mb4_bin REGEXP '^[0-9A-Z]{12}[0-9]{2}$');
+
+-- (3) PRÉ-CONFERÊNCIA das linhas: nenhuma fora da forma (o '0' e o vazio inclusive — D-CJ31), em TODAS as linhas
 SET @sql85_out := (
   SELECT COUNT(*) FROM `tb_company` WHERE NOT (`cnpj` COLLATE utf8mb4_bin REGEXP '^[0-9A-Z]{12}[0-9]{2}$'));
 SET @sql85_check := IF(@sql85_out = 0, 'DO 0', 'SELECT 1 FROM `SQL85_FALHOU_cnpj_fora_da_forma_em_tb_company_veja_o_relatorio`');
@@ -60,13 +63,13 @@ PREPARE sql85_check FROM @sql85_check;
 EXECUTE sql85_check;
 DEALLOCATE PREPARE sql85_check;
 
--- (3) O DDL — um ALTER só: o sentinela sai com o DEFAULT (D-CJ31) e o CHECK binário de forma entra (D-CJ4)
+-- (4) O DDL — um ALTER só: o sentinela sai com o DEFAULT (D-CJ31) e o CHECK binário de forma entra (D-CJ4)
 ALTER TABLE `tb_company`
   ALTER COLUMN `cnpj` DROP DEFAULT,
   DROP CONSTRAINT IF EXISTS `ck_company_cnpj_form`,
   ADD CONSTRAINT `ck_company_cnpj_form` CHECK (`cnpj` COLLATE utf8mb4_bin REGEXP '^[0-9A-Z]{12}[0-9]{2}$');
 
--- (4) Para o operador ler: o CHECK e o DEFAULT como ficaram (a conferência que DECIDE é a do boot do setes-api)
+-- (5) Para o operador ler: o CHECK e o DEFAULT como ficaram (a conferência que DECIDE é a do boot do setes-api)
 SELECT cc.`CONSTRAINT_NAME` AS `check`, cc.`CHECK_CLAUSE` AS `corpo`,
        (SELECT c.`COLUMN_DEFAULT` FROM information_schema.COLUMNS c
          WHERE c.`TABLE_SCHEMA` = DATABASE() AND c.`TABLE_NAME` = 'tb_company' AND c.`COLUMN_NAME` = 'cnpj') AS `default_do_cnpj`
