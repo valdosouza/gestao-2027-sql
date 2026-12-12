@@ -1240,7 +1240,7 @@ CREATE TABLE IF NOT EXISTS `tb_partnership` (
 -- MVA/FCP — nunca compartilhado na central, D8). tb_service_list_id SEM FK
 -- física (catálogo central varchar — validado na peça, padrão dos CSTs da
 -- 025); tb_city_id com FK à central. tb_taxes_id = elo da reforma (IBS),
--- sem FK (mesmo status da tb_tax_rule). Unicidade do FATO (institution ×
+-- sem FK até o IBS.E10.P4 (a da tb_tax_rule nasceu com a 090). Unicidade do FATO (institution ×
 -- cidade × item) garantida pela aplicação (409) — soft delete impede UNIQUE.
 CREATE TABLE IF NOT EXISTS `tb_service_tax_rule` (
   `id`                  int(11) NOT NULL,
@@ -1412,9 +1412,48 @@ CREATE TABLE IF NOT EXISTS `tb_order_item_service_tax_rule` (
     REFERENCES `tb_order` (`id`,`tb_institution_id`,`terminal`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- REGISTRO DA REFORMA TRIBUTÁRIA do estabelecimento (espelho da migration 090 do setes-api — setes-api:IBS.E10.P2; decisões 2.1,
+-- 2.3, 2.4 e 2.5 da frente "item sem classificação de IBS/CBS"). Registro à parte que uma ou muitas regras apontam, como no ERP
+-- Desktop: a classificação (cClassTrib) e o diferimento por tributo (U = IBS da UF, M = IBS do município, C = CBS; linha ausente =
+-- sem diferimento). Nasce ANTES da `tb_tax_rule`, que o aponta pela FK composta `fk_tax_rule_taxes_ibscbs`.
+CREATE TABLE IF NOT EXISTS `tb_taxes_ibscbs` (
+  `id`                   INT(11) NOT NULL,
+  `tb_institution_id`    INT(11) NOT NULL,
+  `description`          VARCHAR(100) NOT NULL,
+  `classification_code`  CHAR(6) NOT NULL COMMENT 'cClassTrib (CST derivado = prefixo)',
+  `created_at`           DATETIME DEFAULT NULL,
+  `updated_at`           DATETIME DEFAULT NULL,
+  `deleted`              CHAR(1) NOT NULL DEFAULT 'N',
+  PRIMARY KEY (`id`, `tb_institution_id`),
+  KEY `idx_taxes_ibscbs_institution` (`tb_institution_id`, `id`),
+  KEY `idx_taxes_ibscbs_classification` (`classification_code`),
+  CONSTRAINT `fk_taxes_ibscbs_classification` FOREIGN KEY (`classification_code`)
+    REFERENCES `setes_central`.`tb_tax_ibscbs_classification` (`code`),
+  CONSTRAINT `ck_taxes_ibscbs_code` CHECK (`classification_code` REGEXP '^[0-9]{6}$')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Registro da reforma tributaria (IBS/CBS) do estabelecimento, que as regras de tributacao apontam (nao e o catalogo de CST setes_central.tb_tax_ibscbs)';
+
+CREATE TABLE IF NOT EXISTS `tb_taxes_ibscbs_deferral` (
+  `id`                 INT(11) NOT NULL COMMENT 'tb_taxes_ibscbs.id',
+  `tb_institution_id`  INT(11) NOT NULL,
+  `tax`                CHAR(1) NOT NULL COMMENT 'U = IBS da UF, M = IBS do municipio, C = CBS',
+  `rate`               DECIMAL(7,4) NOT NULL COMMENT 'pDif: percentual de diferimento (acima de 0 e ate 100)',
+  `created_at`         DATETIME DEFAULT NULL,
+  `updated_at`         DATETIME DEFAULT NULL,
+  `deleted`            CHAR(1) NOT NULL DEFAULT 'N',
+  PRIMARY KEY (`id`, `tb_institution_id`, `tax`),
+  CONSTRAINT `fk_taxes_ibscbs_deferral_parent` FOREIGN KEY (`id`, `tb_institution_id`)
+    REFERENCES `tb_taxes_ibscbs` (`id`, `tb_institution_id`),
+  CONSTRAINT `ck_taxes_ibscbs_deferral_tax` CHECK (`tax` COLLATE utf8mb4_bin IN ('U', 'M', 'C')),
+  CONSTRAINT `ck_taxes_ibscbs_deferral_rate` CHECK (`rate` > 0 AND `rate` <= 100)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Diferimento do registro da reforma tributaria do estabelecimento, por tributo (linha ausente = sem diferimento)';
+
 -- GRUPO.E7.P2 (PM-30, espelho da migration 086 do setes-api): a regra de tributação e as 6 peças têm a institution na
 -- CHAVE — PK (`id`, `tb_institution_id`) e FK composta das peças para a regra; matriz e filial no mesmo schema com o mesmo
 -- `id` (TRB_CODIGO de cada Firebird) não se sobrescrevem.
+-- IBS.E10.P2 (espelho da migration 090): a coluna `tb_taxes_id` (sem tabela) virou o elo `tb_taxes_ibscbs_id` com FK composta ao
+-- registro da reforma do mesmo estabelecimento.
 CREATE TABLE IF NOT EXISTS `tb_tax_rule` (
   `id`                 INT(11) NOT NULL,
   `tb_institution_id`  INT(11) NOT NULL,
@@ -1430,7 +1469,8 @@ CREATE TABLE IF NOT EXISTS `tb_tax_rule` (
   `tb_cfop_id`         VARCHAR(10) DEFAULT NULL,
   `tb_state_id`        INT(11) DEFAULT NULL,
   `tb_observation_id`  INT(11) DEFAULT NULL,
-  `tb_taxes_id`        INT(11) DEFAULT NULL,
+  `tb_taxes_ibscbs_id` INT(11) DEFAULT NULL
+    COMMENT 'tb_taxes_ibscbs.id: registro da reforma do mesmo estabelecimento (NULL = sem registro)',
   `created_at`         DATETIME DEFAULT NULL,
   `updated_at`         DATETIME DEFAULT NULL,
   `deleted`            CHAR(1) NOT NULL DEFAULT 'N',
@@ -1438,8 +1478,11 @@ CREATE TABLE IF NOT EXISTS `tb_tax_rule` (
   KEY `idx_tax_rule_selector` (`tb_institution_id`,`origin`,`st`,`final_consumer`,`simples`,`purpose`),
   KEY `idx_tax_rule_ncm` (`ncm`),
   KEY `idx_tax_rule_cfop` (`tb_cfop_id`),
+  KEY `idx_tax_rule_taxes_ibscbs` (`tb_taxes_ibscbs_id`,`tb_institution_id`),
   CONSTRAINT `fk_tax_rule_entity` FOREIGN KEY (`tb_entity_id`) REFERENCES `setes_central`.`tb_entity` (`id`),
-  CONSTRAINT `fk_tax_rule_state` FOREIGN KEY (`tb_state_id`) REFERENCES `setes_central`.`tb_state` (`id`)
+  CONSTRAINT `fk_tax_rule_state` FOREIGN KEY (`tb_state_id`) REFERENCES `setes_central`.`tb_state` (`id`),
+  CONSTRAINT `fk_tax_rule_taxes_ibscbs` FOREIGN KEY (`tb_taxes_ibscbs_id`,`tb_institution_id`)
+    REFERENCES `tb_taxes_ibscbs` (`id`,`tb_institution_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `tb_tax_rule_icms` (
