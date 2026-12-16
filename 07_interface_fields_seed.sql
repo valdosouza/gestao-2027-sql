@@ -74,11 +74,14 @@ VALUES
   (6, 'area',          'tb_city',      'Float',   'N', NOW(), NOW(), 'N'),
   -- Users (id MAX+1 da tb_entity no backend — travado; interface reúne
   -- tb_entity + tb_user + tb_mailing, revisão manual sobre o fields:gen).
-  -- password required='N' no catálogo: obrigatória SÓ na inclusão (regra do
-  -- código — na edição vazia mantém a senha atual).
+  -- A credencial é da auth-api (setes-api:AUTH.E7.P2.T5 — D-CF6: um catálogo,
+  -- cada API confere a parte que recebe; D-AU5): email e password apontam a
+  -- tb_user_credential (banco da auth-api); o setes-api confere na users só
+  -- name_company e nick_trade, e a auth-api email, password e active. Base
+  -- viva: o seed de correção 87 (o INSERT IGNORE não altera linha existente).
   (8, 'id',            'tb_user',      'Integer', 'S', NOW(), NOW(), 'N'),
   (8, 'name_company',  'tb_entity',    'String',  'S', NOW(), NOW(), 'N'),  -- DTO min(1)
   (8, 'nick_trade',    'tb_entity',    'String',  'S', NOW(), NOW(), 'N'),  -- DTO min(1)
-  (8, 'email',         'tb_mailing',   'String',  'S', NOW(), NOW(), 'N'),  -- login grupo 2
-  (8, 'password',      'tb_user',      'String',  'N', NOW(), NOW(), 'N'),
+  (8, 'email',         'tb_user_credential', 'String', 'S', NOW(), NOW(), 'N'),  -- login (auth-api)
+  (8, 'password',      'tb_user_credential', 'String', 'N', NOW(), NOW(), 'N'),  -- credencial (auth-api)
   (8, 'active',        'tb_user',      'Boolean', 'N', NOW(), NOW(), 'N');
