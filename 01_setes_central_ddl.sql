@@ -443,6 +443,10 @@ CREATE TABLE IF NOT EXISTS `tb_interface` (
   -- Coluna legada varchar(26) reaproveitada: bootstrap-db.ts normaliza os
   -- valores antigos para 'T' e aperta o tipo em bases existentes.
   `kind`          char(1) NOT NULL DEFAULT 'T',
+  -- A marca "tela só da Setes" (a coluna `vendor_only`, char(1) S/N, NOT NULL sem DEFAULT, CHECK binário `ck_interface_vendor_only`)
+  -- NÃO nasce aqui: só o script 89 (89_interface_vendor_only_ddl.sql) a cria, DEPOIS dos seeds, e marca com 'S' as telas do grupo 'Super'
+  -- (setes-api:MENU.E3.P6, PM-42; SETES-APP#40; decisão 5 do parecer — exceção registrada ao espelho no 01). Seed novo de tela, depois
+  -- do 89, grava `vendor_only` na lista de colunas.
   `position`      varchar(10) DEFAULT NULL,
   `created_at`    datetime DEFAULT NULL,
   `updated_at`    datetime DEFAULT NULL,
